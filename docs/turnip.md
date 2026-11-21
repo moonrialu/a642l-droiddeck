@@ -34,6 +34,8 @@ descriptor, which presents itself as *Adreno 7c+ Gen 3*. Consequences:
    which exposes `VK_KHR_8bit_storage` and the corresponding
    `storageBuffer8BitAccess` / `uniformAndStorageBuffer8BitAccess` features.
    It can be disabled per session with `FD_DEV_FEATURES=storage_8bit=0`.
+   [learn.md](learn.md#b-emular-com-descritoresinstruções-existentes) explains
+   how this emulation works.
 3. Leaves early preamble off (same `rcp` hazard as a660) and does not touch the
    other gen4 quirks.
 

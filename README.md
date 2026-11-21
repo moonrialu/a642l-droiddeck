@@ -48,6 +48,7 @@ docs/               detailed write-ups and evidence
 
 Detailed documents:
 
+- [docs/learn.md](docs/learn.md) — beginner-friendly primer: Turnip, Mesa on ARM, performance evolution and feature emulation.
 - [docs/turnip.md](docs/turnip.md) — what was changed in Mesa, how it was built, how it was validated.
 - [docs/fex-affinity.md](docs/fex-affinity.md) — pinning FEX guest threads, Linux and Windows builds.
 - [docs/cpu-pinning.md](docs/cpu-pinning.md) — why the game ran on the A55 cores and how it was moved.
