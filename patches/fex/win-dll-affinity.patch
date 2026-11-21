@@ -1,0 +1,86 @@
+--- a/Source/Windows/Common/Threads.cpp
++++ b/Source/Windows/Common/Threads.cpp
+@@ -2,14 +2,38 @@
+ #include "Threads.h"
+ #include "CRT/CRT.h"
+ 
++#include <FEXCore/Config/Config.h>
+ #include <FEXCore/Utils/LogManager.h>
+ #include <FEXCore/Utils/Threads.h>
+ #include <FEXCore/fextl/memory.h>
+ 
+ #include <winternl.h>
+ #include <windows.h>
++#include <cstdlib>
+ 
+ namespace FEX::Windows {
++namespace {
++DWORD_PTR GetAffinityMask() {
++  // Read the environment directly: this runs at DLL load / thread creation,
++  // before FEX's config system and allocator are guaranteed to be ready.
++  const char* Env = getenv("FEX_AFFINITY");
++  const char* Value = (Env && *Env) ? Env : "0xF0";
++  if (*Value == '\0') {
++    return 0;
++  }
++  char* End {};
++  const unsigned long long Mask = strtoull(Value, &End, 0);
++  if (End == Value) {
++    return 0;
++  }
++  return static_cast<DWORD_PTR>(Mask);
++}
++
++bool SetThreadAffinity(HANDLE Thread, DWORD_PTR Mask) {
++  return NtSetInformationThread(Thread, ThreadAffinityMask, &Mask, sizeof(Mask)) >= 0;
++}
++} // namespace
++
+ namespace WinThreadImpl {
+   class Thread final : public FEXCore::Threads::Thread {
+   public:
+@@ -28,6 +52,12 @@
+         LogMan::Msg::EFmt("NtCreateThreadEx failed: 0x{:x}", static_cast<uint32_t>(Status));
+         Handle = nullptr;
+       }
++      if (Handle) {
++        const DWORD_PTR Mask = GetAffinityMask();
++        if (Mask && !SetThreadAffinity(Handle, Mask)) {
++          LogMan::Msg::EFmt("NtSetInformationThread(ThreadAffinityMask) failed");
++        }
++      }
+ 
+       if (ThreadName) {
+         UNICODE_STRING ThreadNameW;
+@@ -110,6 +140,13 @@
+ } // namespace WinThreadImpl
+ 
+ void SetupThreadHandlers() {
++  // Set the affinity on the loader thread: every thread created later inherits it.
++  // GetAffinityMask() only reads the environment now, so this is safe at load.
++  const DWORD_PTR Mask = GetAffinityMask();
++  if (Mask) {
++    SetThreadAffinity(NtCurrentThread(), Mask);
++  }
++
+   FEXCore::Threads::Pointers Ptrs = {
+     .CreateThread = WinThreadImpl::CreateThread,
+     .CleanupAfterFork = WinThreadImpl::CleanupAfterFork,
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -165,6 +165,15 @@
+           "Emulates RDRAND and RDSEED in software when the host does not implement FEAT_RNG."
+         ]
+       },
++      "Affinity": {
++        "Type": "str",
++        "Default": "0xF0",
++        "AffectsCodeGen": "false",
++        "Desc": [
++          "Pins FEX threads to a CPU mask. Numeric masks (0xF0 = CPUs 4-7) on Windows;",
++          "on Linux also accepts big/little/all/cpulist. Empty disables."
++        ]
++      },
+       "CPUFeatureRegisters": {
+         "Type": "str",
+         "Default": "",

@@ -1,0 +1,203 @@
+diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
+index 602b2a5..d79407b 100644
+--- a/FEXCore/Source/Interface/Config/Config.json.in
++++ b/FEXCore/Source/Interface/Config/Config.json.in
+@@ -177,6 +177,19 @@
+           "Allows overriding cpu feature flags for manual testing"
+         ]
+       },
++      "Affinity": {
++        "Type": "str",
++        "Default": "",
++        "AffectsCodeGen": "false",
++        "Desc": [
++          "Pins emulated guest threads to a CPU set.",
++          "\tempty: leave the scheduler alone (default)",
++          "\tbig: CPUs of the highest-capacity cluster",
++          "\tlittle: CPUs of the lowest-capacity cluster",
++          "\tall: every online CPU",
++          "\tlist: Linux cpulist syntax, e.g. 4-7 or 4,5,6,7"
++        ]
++      },
+       "DiskCache": {
+         "Type": "bool",
+         "Default": "false",
+diff --git a/Source/Common/CPUInfo.cpp b/Source/Common/CPUInfo.cpp
+index fe7faae..421f015 100644
+--- a/Source/Common/CPUInfo.cpp
++++ b/Source/Common/CPUInfo.cpp
+@@ -10,6 +10,17 @@
+ #include <thread>
+ #else
+ #include <linux/limits.h>
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <pthread.h>
++#include <sched.h>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include <FEXCore/Config/Config.h>
+ #endif
+ 
+ namespace FEX::CPUInfo {
+@@ -36,4 +47,111 @@ uint32_t CalculateNumberOfCPUs() {
+   return std::thread::hardware_concurrency();
+ }
+ #endif
++
++#ifndef _WIN32
++namespace {
++int ReadCapacity(uint32_t CPU) {
++  char Path[128];
++  snprintf(Path, sizeof(Path), "/sys/devices/system/cpu/cpu%u/cpu_capacity", CPU);
++  FILE* File = fopen(Path, "r");
++  if (!File) {
++    return -1;
++  }
++
++  int Capacity = -1;
++  if (fscanf(File, "%d", &Capacity) != 1) {
++    Capacity = -1;
++  }
++  fclose(File);
++  return Capacity;
++}
++
++void AddCPURange(cpu_set_t* Set, long Begin, long End) {
++  for (long CPU = Begin; CPU <= End && CPU < CPU_SETSIZE; ++CPU) {
++    if (CPU >= 0) {
++      CPU_SET(CPU, Set);
++    }
++  }
++}
++} // namespace
++
++bool ApplyAffinity() {
++  FEX_CONFIG_OPT(Affinity, AFFINITY);
++
++  const auto Value = Affinity();
++  if (Value.empty()) {
++    // Default: do not touch the scheduler.
++    return false;
++  }
++
++  cpu_set_t Set;
++  CPU_ZERO(&Set);
++  const uint32_t NumCPUs = CalculateNumberOfCPUs();
++
++  if (Value == "all") {
++    AddCPURange(&Set, 0, NumCPUs - 1);
++  } else if (Value == "big" || Value == "little") {
++    // Qualcomm/Android expose the relative core capacity here. The big cluster
++    // (A78 on the 778G+) reports the highest value, the little cluster (A55)
++    // the lowest. Keep every CPU within 10% of the extreme so a 4-core cluster
++    // is selected as a whole instead of a single prime core.
++    std::vector<std::pair<int, uint32_t>> Capacities;
++    for (uint32_t CPU = 0; CPU < NumCPUs; ++CPU) {
++      const int Capacity = ReadCapacity(CPU);
++      if (Capacity > 0) {
++        Capacities.emplace_back(Capacity, CPU);
++      }
++    }
++
++    if (Capacities.empty()) {
++      return false;
++    }
++
++    std::sort(Capacities.begin(), Capacities.end());
++    const int Reference = Value == "big" ? Capacities.back().first : Capacities.front().first;
++    for (const auto& [Capacity, CPU] : Capacities) {
++      const bool Match = Value == "big" ? (Capacity * 10 >= Reference * 9) : (Capacity * 10 <= Reference * 11);
++      if (Match) {
++        CPU_SET(CPU, &Set);
++      }
++    }
++  } else {
++    // Linux cpulist syntax: "4-7", "4,5,6,7", "0-3,6".
++    const char* Ptr = Value.c_str();
++    while (*Ptr) {
++      char* End {};
++      const long Begin = strtol(Ptr, &End, 10);
++      if (End == Ptr) {
++        return false;
++      }
++
++      long Last = Begin;
++      Ptr = End;
++      if (*Ptr == '-') {
++        ++Ptr;
++        Last = strtol(Ptr, &End, 10);
++        if (End == Ptr) {
++          return false;
++        }
++        Ptr = End;
++      }
++
++      AddCPURange(&Set, Begin, Last);
++      if (*Ptr == ',') {
++        ++Ptr;
++      }
++    }
++  }
++
++  if (CPU_COUNT(&Set) == 0) {
++    return false;
++  }
++
++  return pthread_setaffinity_np(pthread_self(), sizeof(Set), &Set) == 0;
++}
++#else
++bool ApplyAffinity() {
++  return false;
++}
++#endif
+ } // namespace FEX::CPUInfo
+diff --git a/Source/Common/CPUInfo.h b/Source/Common/CPUInfo.h
+index 10cda7c..9ca5080 100644
+--- a/Source/Common/CPUInfo.h
++++ b/Source/Common/CPUInfo.h
+@@ -10,4 +10,17 @@ namespace FEX::CPUInfo {
+  * @return The number of CPUs in the system.
+  */
+ uint32_t CalculateNumberOfCPUs();
++
++/**
++ * @brief Pins the calling thread according to the FEX_AFFINITY config option.
++ *
++ * Empty (default) leaves the scheduler untouched. "big"/"little" use the
++ * per-CPU capacity that Android exposes (/sys/devices/system/cpu/cpuN/cpu_capacity),
++ * "all" selects every online CPU, and a cpulist ("4-7", "4,5,6,7") is taken
++ * verbatim. Only affects the calling thread; guest threads call this from their
++ * own entry point so each one pins itself.
++ *
++ * @return true when the affinity mask was applied.
++ */
++bool ApplyAffinity();
+ } // namespace FEX::CPUInfo
+diff --git a/Source/Tools/FEXInterpreter/FEXInterpreter.cpp b/Source/Tools/FEXInterpreter/FEXInterpreter.cpp
+index bed03b9..4e9af8c 100644
+--- a/Source/Tools/FEXInterpreter/FEXInterpreter.cpp
++++ b/Source/Tools/FEXInterpreter/FEXInterpreter.cpp
+@@ -10,6 +10,7 @@ $end_info$
+ #include "Common/FEXServerClient.h"
+ #include "Common/Config.h"
+ #include "Common/HostFeatures.h"
++#include "Common/CPUInfo.h"
+ #include "Common/Linux/LinuxVersion.h"
+ #include "Common/Linux/SBRKAllocations.h"
+ #include "PortabilityInfo.h"
+@@ -399,6 +400,10 @@ int main(int argc, char** argv, char** const envp) {
+   LogMan::Throw::InstallHandler(FEX::Logging::AssertHandler);
+   LogMan::Msg::InstallHandler(FEX::Logging::MsgHandler);
+ 
++  // Apply FEX_AFFINITY to the first guest thread. Guest threads created
++  // later pin themselves from their own entry point.
++  FEX::CPUInfo::ApplyAffinity();
++
+   auto ArgsLoader = fextl::make_unique<FEX::ArgLoader::ArgLoader>(argc, argv);
+   auto Args = ArgsLoader->Get();
+   auto ParsedArgs = ArgsLoader->GetParsedArgs();

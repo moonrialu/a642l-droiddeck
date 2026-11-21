@@ -1,0 +1,172 @@
+# a642l-droiddeck
+
+Custom **Turnip (Mesa Vulkan)** driver and **FEX** changes for the **Adreno 642L**
+(Snapdragon 778G / 778G+), plus the investigation and fix for the CPU
+bottleneck that kept *Hollow Knight* pinned to the four Cortex-A55 cores under
+DroidDeck on Android.
+
+Everything here was developed and validated on a real device:
+
+| | |
+|---|---|
+| Device | Nothing Phone (1), model A063 |
+| SoC | Qualcomm SM7325 (Snapdragon 778G+) |
+| CPU | 4x Cortex-A55 (cpu0-3) + 3x Cortex-A78 (cpu4-6) + 1x Cortex-A78 prime (cpu7) |
+| GPU | Adreno 642L, 2 CCUs, 512 ALUs, chip id `0x06030500` (a6xx gen4) |
+| RAM | 8 GB, unified memory (no dedicated VRAM) |
+| OS | Android 15 |
+| Runtime | DroidDeck 0.7.1 (`com.antutu.benchmark.full`), ARM64EC Wine + FEX DLLs, Proton 11-12.8 |
+| Driver stack | DD-Turnip built from `Droid-Deck/Drivers` `ac34abe`, Mesa `27.0.0-devel` (`6a5343bf69`) |
+| FEX | `FEX-2610-116-g02e24ca` (`02e24ca5c01ed0c864466ed573db347336f70170`) |
+
+## Results at a glance
+
+| Item | Before | After |
+|---|---|---|
+| GPU name reported by Turnip | `Adreno 7c+ Gen 3` (shared a635 descriptor) | **`Adreno 642L`** |
+| `VK_KHR_8bit_storage` | not exposed | **exposed** (emulated, opt-out) |
+| GPU frequency hint | governor only | **PWR_MAX constraint armed** per context |
+| Hollow Knight affinity | `Cpus_allowed_list: 0-3` (A55 only) | **`4-6`** (A78 cluster) |
+| Hollow Knight at splash | ~? (stuttering) | **~76 fps** (DXVK HUD) |
+
+Known regression: launching the game **from the DroidDeck app** (not the
+desktop) still produces `0-3`, because the app rewrites
+`game-environment.json` at session start. See
+[docs/cpu-pinning.md](docs/cpu-pinning.md#the-app-launch-path-still-returns-to-0-3).
+
+## Repository layout
+
+```
+patches/turnip/     Mesa patch scripts (a642l_support.py, kgsl_pwr_max.py)
+patches/fex/        FEX affinity patches (Linux + Windows ARM64EC DLL)
+tools/libaff/       sched_setaffinity LD_PRELOAD hook (source)
+tools/device/       scripts used on-device to inspect/patch the runtime
+tools/package/      .wcp packager for DroidDeck FEX components
+dist/               built artifacts (see dist/SHA256SUMS)
+docs/               detailed write-ups and evidence
+```
+
+Detailed documents:
+
+- [docs/turnip.md](docs/turnip.md) — what was changed in Mesa, how it was built, how it was validated.
+- [docs/fex-affinity.md](docs/fex-affinity.md) — pinning FEX guest threads, Linux and Windows builds.
+- [docs/cpu-pinning.md](docs/cpu-pinning.md) — why the game ran on the A55 cores and how it was moved.
+- [docs/jit-tuning.md](docs/jit-tuning.md) — FEX JIT cost model, options and code-level proposals.
+- [docs/hardware-limits.md](docs/hardware-limits.md) — what the 642L cannot do in hardware.
+
+## Artifacts
+
+| File | Contents |
+|---|---|
+| `dist/DD-Turnip-A642L-v0.10.1-a2-bundle.zip` | **Android + Linux Turnip pair** (recommended) |
+| `dist/DD-Turnip-A642L-v0.10.0-a1-bundle.zip` | previous Android + Linux pair |
+| `dist/DD-Turnip-A642L-v0.10.0-a1.zip` | Android-only (AdrenoTools) build |
+| `dist/FEXCore-dd2611-clean.wcp` | FEX 02e24ca, no affinity change (control) |
+| `dist/FEXCore-dd2611-aff.wcp` | FEX + affinity patch, first iteration |
+| `dist/FEXCore-dd2611-aff2.wcp` | `getenv`-based mask, no main-thread pin |
+| `dist/FEXCore-dd2611-aff3.wcp` | `getenv`-based mask + main-thread pin (current) |
+| `dist/FEXCore-2611-aff-win.wcp` | earlier Windows DLL build |
+| `dist/fex-aarch64-affinity{,-big}` | Linux aarch64 FEX binaries with `FEX_AFFINITY` |
+| `dist/libaff.so` | compiled `sched_setaffinity` hook |
+| `dist/SHA256SUMS` | checksums for every artifact |
+
+All files are below GitHub's 100 MB limit, so the repository needs no Git LFS.
+
+## Installing on the device
+
+### Turnip
+
+1. Open DroidDeck → **Components → GPU drivers → Import** and pick
+   `DD-Turnip-A642L-v0.10.1-a2-bundle.zip`.
+2. Select **DD-Turnip A642L 0.10.1-a2** in **both** slots (display driver and
+   runtime driver). Mixing this build with the stock/older runtime reproduces
+   the graphics corruption that was investigated early on.
+3. Start a new session and check `adb logcat` for:
+
+   ```
+   display driver loaded: Adreno 642L: turnip Mesa 27.0.0-devel (git-6a5343bf69)
+   KGSL PWR_MAX constraint armed on context N
+   ```
+
+If the overlay/log says `Adreno 642` (Qualcomm stock) or `Adreno 7c+ Gen 3`
+(old Turnip), the custom driver is not the active one.
+
+### FEX
+
+1. Import `dist/FEXCore-dd2611-aff3.wcp` in DroidDeck → **Components → FEX**.
+2. Select it as the preset. It targets `${proton}/files/lib/wine/...` and
+   replaces `libarm64ecfex.dll` / `libwow64fex.dll` with the affinity build.
+3. Set `FEX_AFFINITY` in `~/.config/droiddeck/game-environment.json`:
+
+   ```json
+   { "shared": { "FEX_AFFINITY": "0xF0" } }
+   ```
+
+   `0xF0` = CPUs 4-7. If unset, the patched DLL defaults to `0xF0`; set it to
+   an empty string to restore the stock scheduler behaviour.
+
+### CPU pinning (desktop launch path)
+
+```bash
+python3 tools/device/set_preload.py    # BL_PIN_CORES=0, BL_GAME_CPUS=4-7, BL_CLIENT_CPUS=4-7, LD_PRELOAD=libaff.so
+python3 tools/device/set_aff.py        # FEX_AFFINITY=0xF0
+python3 tools/device/remove_preload.py # revert
+```
+
+The scripts expect the Android runtime paths used by DroidDeck 0.7.1, i.e.
+`/root/.config/droiddeck/game-environment.json` and the device-side hook at
+`/storage/emulated/0/Download/libaff.so`.
+
+## Evidence collected on-device
+
+Driver:
+
+```
+compositor renders on Adreno 642L
+display driver loaded: Adreno 642L: turnip Mesa 27.0.0-devel (git-6a5343bf69)
+Vulkan 1.3.368
+KGSL PWR_MAX constraint armed on context 6
+dmabuf import ... qcom_compressed        # UBWC
+```
+
+CPU confinement, before the fix:
+
+```
+Cpus_allowed_list: 0-3
+/cgroup ... /top-app                      # cpuset allows 0-7
+oom_score_adj: 0
+```
+
+Per-core busy time from `/proc/stat` with the game on the A78 cluster:
+
+| CPU | Busy | Cluster |
+|---|---|---|
+| cpu0-3 | 66-69% | A55 (Steam, compositor) |
+| cpu4-6 | 78-79% | A78 — game |
+| cpu7 | 29.5% | A78 prime |
+
+## Open issues
+
+1. **App launch path resets affinity to 0-3.** The desktop path honours
+   `BL_GAME_CPUS=4-7`; the Gaming Mode launch rewrites
+   `game-environment.json`. A wrapper at `/usr/bin/taskset` logs and rewrites
+   `0-3 → 4-7`, but the observed mask is applied by something else. The
+   `libaff.so` hook was built to identify that caller (it never produced a log
+   because the game did not reach Wine during that test). Next step: run the
+   game with the hook active and read `.../files/aff.log`.
+2. **`storage_8bit` is exposed but not yet exercised** by a workload that
+   depends on it. A one-line `mesa_logi("storage_8bit=%d", ...)` at device
+   creation would confirm it, or a DXVK title that requires the extension.
+3. **`has_early_preamble`** is still off (known `rcp` hazard on a660); worth
+   an isolated experiment.
+4. **GPU clock ceiling**: PWR_MAX arms, but the real OPP depends on speed bin
+   and thermals (450/550/608 MHz across bins; this unit sits at 450-550).
+5. **Upstreaming**: both Turnip patches are candidates for Mesa MRs.
+
+## License and credits
+
+Our additions are MIT-licensed (see `LICENSE`). The driver patches apply to
+[Mesa](https://gitlab.freedesktop.org/mesa/mesa) and the FEX patches to
+[FEX-Emu](https://github.com/FEX-Emu/FEX), both MIT; Turnip packaging follows
+[Droid-Deck/Drivers](https://github.com/Droid-Deck/Drivers). See
+`THIRD_PARTY.md`.
