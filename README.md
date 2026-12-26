@@ -59,8 +59,10 @@ Detailed documents:
 
 | File | Contents |
 |---|---|
-| `dist/DD-Turnip-A642L-v1.9.0-a1-bundle.zip` | **Android + Linux Turnip pair**, latest (recommended) |
-| `dist/DD-Turnip-A642L-v1.9.0-a1.zip` | Android-only (AdrenoTools) build, latest |
+| `dist/DD-Turnip-A642L-v1.9.0-a1-bundle.zip` | **Android + Linux Turnip pair**, latest stable (recommended) |
+| `dist/DD-Turnip-A642L-v1.9.0-a1.zip` | Android-only (AdrenoTools) build, stable |
+| `dist/DD-Turnip-A642L-v1.9.0-a2-bundle.zip` | **Experimental**: a1 + linear compute subgroups + A2 alpha fixup masked to 642L |
+| `dist/DD-Turnip-A642L-v1.9.0-a2.zip` | Android-only experimental build |
 | `dist/DD-Turnip-A642L-v0.10.1-a2-bundle.zip` | previous Android + Linux pair |
 | `dist/DD-Turnip-A642L-v0.10.0-a1-bundle.zip` | earlier Android + Linux pair |
 | `dist/DD-Turnip-A642L-v0.10.0-a1.zip` | earlier Android-only build |
@@ -74,6 +76,24 @@ Detailed documents:
 | `dist/SHA256SUMS` | checksums for every artifact |
 
 All files are below GitHub's 100 MB limit, so the repository needs no Git LFS.
+
+## Experimental a2 (worth-testing fixes from newer chips)
+
+Two chip-gated fixes from the A8xx/A850 set were extended to chip `0x06030500` in the `a2` build, both under `patches/turnip/`:
+
+- `a642l_cs_linear_subgroups.py` — forces linear compute dispatch when a compute shader uses `ballot`/`elect`/`shuffle`/`scan`, so fiber order matches `subgroupInvocationID`. Correctness candidate; may cost compute performance.
+- `a642l_a2_alpha.py` — enables the A8XX `A2B10G10R10_UNORM` alpha-precision workaround on the 642L under KGSL. The kernel does not set the TPL1 ECO bits on A8XX; if the a6xx converter is exact this rescale is unnecessary and could introduce error.
+
+Suggested check on the device with Vulkan CTS/dEQP (compare a1 vs a2):
+
+```bash
+# subgroups (ballot/elect/shuffle/scan) in compute
+deqp-vk --deqp-caselist-file=... 'dEQP-VK.subgroups.*'          # or am instrument / CTS
+# A2B10G10R10 alpha
+dEQP-VK.pipeline.*  /  dEQP-VK.image.*  (10_10_10_2 tests)
+```
+
+Keep a2 only for the groups where a1 fails and a2 passes; otherwise stay on a1.
 
 ## Installing on the device
 
