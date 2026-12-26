@@ -376,5 +376,29 @@
       "linux"
     ],
     "summary": "[A642L] Vectorize adjacent 4-byte-aligned 8-bit SSBO loads/stores into 16/32-bit accesses with unpack/pack, cutting emulated VK_KHR_8bit_storage overhead (unaligned bases keep scalar ldib/stib)"
+  },
+  {
+    "file": "scripts/a642l_tex_query_half.py",
+    "targets": [
+      "android",
+      "linux"
+    ],
+    "summary": "[EXPERIMENTAL A642L] Extend the A850 16-bit texture-query destination workaround to chip 0x06030500"
+  },
+  {
+    "file": "scripts/a642l_delay_quirk.py",
+    "targets": [
+      "android",
+      "linux"
+    ],
+    "summary": "[EXPERIMENTAL A642L] Extend the A850 mova / dp2acc / dp4acc delay workarounds to chip 0x06030500"
+  },
+  {
+    "file": "scripts/a642l_indexed_split.py",
+    "targets": [
+      "android",
+      "linux"
+    ],
+    "summary": "[EXPERIMENTAL A642L] Allow the A830/A831 indexed-draw split workaround on chip 0x06030500 via TU_DIAGNOSTIC_SPLIT_INDEXED"
   }
 ]
