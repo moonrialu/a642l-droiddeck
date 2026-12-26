@@ -61,7 +61,7 @@ Detailed documents:
 |---|---|
 | `dist/DD-Turnip-A642L-v1.9.0-a1-bundle.zip` | **Android + Linux Turnip pair**, latest stable (recommended) |
 | `dist/DD-Turnip-A642L-v1.9.0-a1.zip` | Android-only (AdrenoTools) build, stable |
-| `dist/DD-Turnip-A642L-v1.9.0-a2-bundle.zip` | **Experimental**: a1 + linear compute subgroups + A2 alpha fixup masked to 642L |
+| `dist/DD-Turnip-A642L-v1.9.0-a2-bundle.zip` | Experimental (tested: no gain over a1 on 642L; do not use) |
 | `dist/DD-Turnip-A642L-v1.9.0-a2.zip` | Android-only experimental build |
 | `dist/DD-Turnip-A642L-v0.10.1-a2-bundle.zip` | previous Android + Linux pair |
 | `dist/DD-Turnip-A642L-v0.10.0-a1-bundle.zip` | earlier Android + Linux pair |
@@ -94,6 +94,15 @@ dEQP-VK.pipeline.*  /  dEQP-VK.image.*  (10_10_10_2 tests)
 ```
 
 Keep a2 only for the groups where a1 fails and a2 passes; otherwise stay on a1.
+
+### Result on the device (Nothing Phone (1), Adreno 642L, Android 15)
+
+Tested with a small Vulkan program (compute subgroup invariants + A2B10G10R10 texelFetch) on `a1` and `a2`; both produce **identical, correct** results:
+
+- Subgroups (workgroup 8x8 and 16x16, subgroup size 128): `subgroupInvocationID` consistent with `ballot`, one `subgroupElect` per subgroup, `subgroupBroadcast`/`subgroupShuffleXor` correct.
+- `A2B10G10R10_UNORM` alpha: returns exact `0x3eaaaaab` (1/3) and `0x3f2aaaab` (2/3); `int(alpha * 3.0)` is 1 and 2 on `a1` already.
+
+Conclusion: neither workaround is needed on the 642L; **stay on `a1`**.
 
 ## Installing on the device
 
