@@ -368,5 +368,13 @@
       "linux"
     ],
     "summary": "Request KGSL PWR_MAX power constraint on the draw context so the 642L runs at its highest GPU frequency, re-armed every 1000 submissions (TU_KGSL_PWR_MAX=0 disables)"
+  },
+  {
+    "file": "scripts/a642l_8bit_vectorize.py",
+    "targets": [
+      "android",
+      "linux"
+    ],
+    "summary": "[A642L] Vectorize adjacent 4-byte-aligned 8-bit SSBO loads/stores into 16/32-bit accesses with unpack/pack, cutting emulated VK_KHR_8bit_storage overhead (unaligned bases keep scalar ldib/stib)"
   }
 ]
