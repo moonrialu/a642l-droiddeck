@@ -368,5 +368,21 @@
       "linux"
     ],
     "summary": "Request KGSL PWR_MAX power constraint on the draw context so the 642L runs at its highest GPU frequency, re-armed every 1000 submissions (TU_KGSL_PWR_MAX=0 disables)"
+  },
+  {
+    "file": "scripts/a642l_cs_linear_subgroups.py",
+    "targets": [
+      "android",
+      "linux"
+    ],
+    "summary": "[EXPERIMENTAL A642L] Force linear compute dispatch for fiber-order subgroup ops (ballot/elect/shuffle/scan), extending the A850 gate to chip 0x06030500"
+  },
+  {
+    "file": "scripts/a642l_a2_alpha.py",
+    "targets": [
+      "android",
+      "linux"
+    ],
+    "summary": "[EXPERIMENTAL A642L] Enable the A8XX A2B10G10R10_UNORM alpha precision workaround on the 642L under KGSL for dEQP testing"
   }
 ]
