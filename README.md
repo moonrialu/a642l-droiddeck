@@ -109,6 +109,8 @@ build and the release notes.
 | `scripts/a8xx_lrz_color_mask.py` | ✓ | ✓ |
 | `scripts/autotune_bandwidth.py` | ✓ | ✓ |
 | `scripts/android_ndk_compat.py` | ✓ | |
+| `scripts/a642l_support.py` (Adreno 642L name for chip_id 0x06030500, `VK_KHR_8bit_storage`) | ✓ | ✓ |
+| `scripts/kgsl_pwr_max.py` (KGSL `PWR_MAX` on the draw context) | ✓ | ✓ |
 | `scripts/linux_kgsl_wsi.py` | | ✓ |
 | `linux/0001` … `linux/0006` (mesh shaders, half-wave subgroups, A8XX cube, bindless and IB fixes, subgroup shuffle broadcast) | | ✓ |
 | `lrz/0001` (A8XX LRZ flush before the next render pass) | ✓ | ✓ |
@@ -128,6 +130,38 @@ build and the release notes.
 A script whose anchor no longer matches Mesa main exits non-zero and a `.patch` that no longer applies fails
 `git apply`, so upstream drift fails the build instead of shipping a driver without the fix. The `Check`
 workflow applies the whole set to the current Mesa main on every push.
+
+
+## Adreno 642L (Snapdragon 778G / 778G+)
+
+The 642L reports chip id `0x06030500`, which upstream Mesa only maps through the A635 / A643 descriptor, so
+it used to show up as "Adreno 7c+ Gen 3". This tree names the family 642L and adds two things on top of the
+`a6xx_gen4` defaults:
+
+- `VK_KHR_8bit_storage` (byte-addressable SSBO through the R8_UINT buffer descriptor and `isam.v`). Disable
+  it per session with `FD_DEV_FEATURES=storage_8bit=0` if a title misrenders.
+- KGSL `PWR_MAX` power constraint on the draw context, so the GPU stays at its highest available frequency
+  while a queue is active. Disable with `TU_KGSL_PWR_MAX=0`.
+
+`highest_bank_bit` and the GMEM layout still come from KGSL, not from the table, so UBWC follows the device.
+
+The `PWR_MAX` request goes through `IOCTL_KGSL_SETPROPERTY` with `KGSL_PROP_PWR_CONSTRAINT`; this msm-5.4
+kernel has no `IOCTL_KGSL_DEVICE_CONSTRAINT`. The ceiling it can reach is whatever the fused speed bin and the
+thermal limits allow, which is why the two halves of the bundle should always come from the same build: a
+display driver and a runtime driver from different Mesa versions render UBWC buffers differently and the image
+comes out tiled/shuffled.
+
+
+Runtime knobs (DroidDeck: Componentes → variáveis de ambiente da sessão):
+
+| Variable | Effect |
+|---|---|
+| `TU_KGSL_PWR_MAX=0` | Stop requesting the max-frequency constraint |
+| `FD_DEV_FEATURES=storage_8bit=0` | Hide `VK_KHR_8bit_storage` for one session |
+| `FD_DEV_FEATURES=has_early_preamble=1` | Try early preamble (perf experiment, can break shaders using `rcp`) |
+| `FD_DEV_FEATURES=disable_gmem=1` | Force sysmem rendering for parts that hang in GMEM |
+
+
 
 The RedMagic UBWC swapchain and IMapper5 gralloc work is by [Leb-Sun](https://github.com/Leb-Sun). The A8XX resolve, hysteresis and LRZ color-mask
 register patches are adapted from [Vauzi-17/710](https://github.com/Vauzi-17/710). The A845 / A850 category-4
