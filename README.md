@@ -104,6 +104,24 @@ Tested with a small Vulkan program (compute subgroup invariants + A2B10G10R10 te
 
 Conclusion: neither workaround is needed on the 642L; **stay on `a1`**.
 
+## On-device validation (v1.9.0-a1 vs previous 0.10.1-a2)
+
+Measured on the Nothing Phone (1) with a small Vulkan harness (compute/8-bit/memory probes, same binary against both drivers):
+
+| Check | 0.10.1-a2 (old) | 1.9.0-a1 (new) | Result |
+|---|---|---|---|
+| Device name / Vulkan API | `Adreno 642L` / 1.3.368 | `Turnip Adreno 642L` / 1.3.370 | expected |
+| Memory types (device-local) | 3 (3) | 4 (4) | new device-local-only type |
+| `VK_EXT_memory_budget` heap budget | 2274 MiB | 1453 MiB | new base keeps more RAM for the system |
+| 8-bit storage exposed | yes (3 features) | yes (3 features) | same; `FD_DEV_FEATURES=storage_8bit=0` hides the two SSBO features |
+| 8-bit SSBO correctness (1 MiB) | OK | OK | same |
+| 8-bit vs 32-bit SSBO throughput (200×1 MiB) | 80.5 ms vs 21.8 ms | 76.6 ms vs 20.7 ms | emulation costs ~2.7×; no change between bases |
+| FMA compute throughput | 273.0 GFLOP/s | 271.9 GFLOP/s | within noise |
+| `KGSL PWR_MAX` | armed (logcat) | armed (logcat) | — |
+| FMA with PWR_MAX on vs off | — | 271.7 vs 271.3 GFLOP/s; burst 40.5 vs 40.6 ms | no measurable gain in synthetic compute |
+
+Takeaway: the new base brings the memory-budget/device-local changes and keeps correctness, but in these synthetic paths it does **not** change throughput; the `PWR_MAX` ioctl arms successfully yet gives no measurable speed-up on this unit (clock ceiling/governor dominates).
+
 ## Installing on the device
 
 ### Turnip
