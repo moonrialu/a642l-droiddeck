@@ -51,39 +51,19 @@ A642L_GPU_LIST = '''add_gpus([
 # The A635/A643/A642L group uses a6xx_gen4 with no extra GPUProps.  Turn it
 # into an explicit GPUProps so the 8-bit storage opt-in is visible and can be
 # overridden by FD_DEV_FEATURES.
-OLD_INFO = '''    ], A6xxGPUInfo(
-        CHIP.A6XX,
-        [a6xx_base, a6xx_gen4],
+OLD_INFO = '''        [a6xx_base, a6xx_gen4],
+        gmem_size = 512 * 1024,
         num_ccu = 2,
-        tile_align_w = 32,
-        tile_align_h = 16,
-        tile_max_w = 1024,
-        tile_max_h = 1024,
-        num_vsc_pipes = 32,
-        cs_shared_mem_size = 32 * 1024,
-        wave_granularity = 2,
-        fibers_per_sp = 128 * 2 * 16,
-        highest_bank_bit = 14,
 '''
 
-NEW_INFO = '''    ], A6xxGPUInfo(
-        CHIP.A6XX,
-        [a6xx_base, a6xx_gen4, GPUProps(
+NEW_INFO = '''        [a6xx_base, a6xx_gen4, GPUProps(
             # Adreno 642L: byte-addressable SSBO through the R8_UINT buffer
             # descriptor and isam.v.  Override with
             # FD_DEV_FEATURES=storage_8bit=0 if a title misrenders.
             storage_8bit = True,
         )],
+        gmem_size = 512 * 1024,
         num_ccu = 2,
-        tile_align_w = 32,
-        tile_align_h = 16,
-        tile_max_w = 1024,
-        tile_max_h = 1024,
-        num_vsc_pipes = 32,
-        cs_shared_mem_size = 32 * 1024,
-        wave_granularity = 2,
-        fibers_per_sp = 128 * 2 * 16,
-        highest_bank_bit = 14,
 '''
 
 

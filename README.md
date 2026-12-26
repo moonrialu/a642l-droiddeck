@@ -16,7 +16,7 @@ Everything here was developed and validated on a real device:
 | RAM | 8 GB, unified memory (no dedicated VRAM) |
 | OS | Android 15 |
 | Runtime | DroidDeck 0.7.1 (`com.antutu.benchmark.full`), ARM64EC Wine + FEX DLLs, Proton 11-12.8 |
-| Driver stack | DD-Turnip built from `Droid-Deck/Drivers` `ac34abe`, Mesa `27.0.0-devel` (`6a5343bf69`) |
+| Driver stack | DD-Turnip-A642L v1.9.0-a1 built from `Droid-Deck/Drivers` `800fbdb` (post-v1.9.0), Mesa `27.0.0-devel` (`83f308a58e`) |
 | FEX | `FEX-2610-116-g02e24ca` (`02e24ca5c01ed0c864466ed573db347336f70170`) |
 
 ## Results at a glance
@@ -59,9 +59,11 @@ Detailed documents:
 
 | File | Contents |
 |---|---|
-| `dist/DD-Turnip-A642L-v0.10.1-a2-bundle.zip` | **Android + Linux Turnip pair** (recommended) |
-| `dist/DD-Turnip-A642L-v0.10.0-a1-bundle.zip` | previous Android + Linux pair |
-| `dist/DD-Turnip-A642L-v0.10.0-a1.zip` | Android-only (AdrenoTools) build |
+| `dist/DD-Turnip-A642L-v1.9.0-a1-bundle.zip` | **Android + Linux Turnip pair**, latest (recommended) |
+| `dist/DD-Turnip-A642L-v1.9.0-a1.zip` | Android-only (AdrenoTools) build, latest |
+| `dist/DD-Turnip-A642L-v0.10.1-a2-bundle.zip` | previous Android + Linux pair |
+| `dist/DD-Turnip-A642L-v0.10.0-a1-bundle.zip` | earlier Android + Linux pair |
+| `dist/DD-Turnip-A642L-v0.10.0-a1.zip` | earlier Android-only build |
 | `dist/FEXCore-dd2611-clean.wcp` | FEX 02e24ca, no affinity change (control) |
 | `dist/FEXCore-dd2611-aff.wcp` | FEX + affinity patch, first iteration |
 | `dist/FEXCore-dd2611-aff2.wcp` | `getenv`-based mask, no main-thread pin |
@@ -78,14 +80,14 @@ All files are below GitHub's 100 MB limit, so the repository needs no Git LFS.
 ### Turnip
 
 1. Open DroidDeck → **Components → GPU drivers → Import** and pick
-   `DD-Turnip-A642L-v0.10.1-a2-bundle.zip`.
-2. Select **DD-Turnip A642L 0.10.1-a2** in **both** slots (display driver and
+   `DD-Turnip-A642L-v1.9.0-a1-bundle.zip`.
+2. Select **DD-Turnip A642L v1.9.0-a1** in **both** slots (display driver and
    runtime driver). Mixing this build with the stock/older runtime reproduces
    the graphics corruption that was investigated early on.
 3. Start a new session and check `adb logcat` for:
 
    ```
-   display driver loaded: Adreno 642L: turnip Mesa 27.0.0-devel (git-6a5343bf69)
+   display driver loaded: Adreno 642L: turnip Mesa 27.0.0-devel (git-83f308a58e)
    KGSL PWR_MAX constraint armed on context N
    ```
 
@@ -124,7 +126,7 @@ Driver:
 
 ```
 compositor renders on Adreno 642L
-display driver loaded: Adreno 642L: turnip Mesa 27.0.0-devel (git-6a5343bf69)
+display driver loaded: Adreno 642L: turnip Mesa 27.0.0-devel (git-83f308a58e)
 Vulkan 1.3.368
 KGSL PWR_MAX constraint armed on context 6
 dmabuf import ... qcom_compressed        # UBWC

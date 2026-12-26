@@ -1,7 +1,7 @@
 # Turnip for the Adreno 642L
 
-Base: [Droid-Deck/Drivers](https://github.com/Droid-Deck/Drivers) at `ac34abe`,
-Mesa `27.0.0-devel` (`6a5343bf69`). The build system is the Droid-Deck one
+Base: [Droid-Deck/Drivers](https://github.com/Droid-Deck/Drivers) at `800fbdb`
+(DD-Turnip v1.9.0 plus #66), Mesa `27.0.0-devel` (`83f308a58e`). The build system is the Droid-Deck one
 (`build.sh` + `patches/series.json`); our changes are two additional patch
 scripts under `patches/scripts/`.
 
@@ -93,7 +93,7 @@ the runtime).
 
 ```
 compositor renders on Adreno 642L
-display driver loaded: Adreno 642L: turnip Mesa 27.0.0-devel (git-6a5343bf69)
+display driver loaded: Adreno 642L: turnip Mesa 27.0.0-devel (git-83f308a58e)
 Vulkan 1.3.368
 KGSL PWR_MAX constraint armed on context 6
 dmabuf import ... qcom_compressed     # UBWC import works
