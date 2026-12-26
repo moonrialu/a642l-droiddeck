@@ -63,6 +63,8 @@ Detailed documents:
 | `dist/DD-Turnip-A642L-v1.9.0-a4.zip` | Android-only (AdrenoTools) build, latest |
 | `dist/DD-Turnip-A642L-v1.9.0-a3-bundle.zip` | superseded: a3 vectorization without the partial-range robust guard (do not use) |
 | `dist/DD-Turnip-A642L-v1.9.0-a3.zip` | superseded Android-only build |
+| `dist/DD-Turnip-A642L-v1.9.0-a5-bundle.zip` | experimental "not recommended" fixes (tested: slower, do not use) |
+| `dist/DD-Turnip-A642L-v1.9.0-a5.zip` | Android-only experimental a5 build |
 | `dist/DD-Turnip-A642L-v1.9.0-a1-bundle.zip` | previous Android + Linux pair (before 8-bit optimization) |
 | `dist/DD-Turnip-A642L-v1.9.0-a1.zip` | previous Android-only build |
 | `dist/DD-Turnip-A642L-v1.9.0-a2-bundle.zip` | Experimental (tested: no gain over a1 on 642L; do not use) |
@@ -121,6 +123,19 @@ On the Nothing Phone (1), 200 dispatches of 1 MiB copy-style compute (`8bit` byt
 | **a4 (vectorized, robust-safe)** | **21.5–23.5 ms** | **17.8–20.3 ms** | **~1.05–1.2×** |
 
 The widened access is guarded by `get_ssbo_size`: if the descriptor range does not cover the whole 16/32-bit word, the shader falls back to per-byte loads/stores. Verified on device with buffers of range 1..8 bytes (loads/stores at offsets 0 and 4): a4 matches a1 byte-for-byte under `robustBufferAccess`, including partial words. Edge cases (aligned 4-byte, unaligned shifts 1 and 2, 2-byte and 3-byte groups) also pass (`bad=0`).
+
+## Experimental a5 (the "not recommended" fixes — tested and discarded)
+
+`a5` extends the chip-gated A850/A830 workarounds to `0x06030500` purely to measure them on the 642L. All outputs were bit-identical to `a4`; every one cost performance, so none is recommended:
+
+| Fix | Test | Result on 642L |
+|---|---|---|
+| `a642l_tex_query_half.py` | `textureSize` / `textureQueryLevels` loop (200×256 dispatches) | correct; 156.9 ms vs 148.6 ms on a4 (~+5.6%) |
+| `a642l_delay_quirk.py` | `dotEXT(uvec4)` (`dp4acc`) + dynamically indexed array (`mova`) | hashes identical to a4; dots 5.44 vs 4.99 ms (+9%), mova 66.83 vs 62.61 ms (+6.7%) |
+| `a642l_indexed_split.py` | 30 000-index draw, slice enabled via `TU_DIAGNOSTIC_SPLIT_INDEXED=1` (log confirmed `enabled, chunk=6144`) | hash identical; 0.289 ms (chunk 6144) / 0.309 ms (default 1536) vs 0.272 ms off (~+6–14%) |
+| A850 draw params workaround | direct, indirect indexed, multi-draw `gl_DrawID`, indirect non-indexed | **not ported**: a4 already returns baseVertex/baseInstance/drawID correctly in all cases |
+
+Artifacts are kept for reproducibility only; **stay on a4**. The scripts are in `patches/turnip/` (branch `a642l-exp-notrec` in `droiddeck-turnip`).
 
 ## On-device validation (v1.9.0-a1 vs previous 0.10.1-a2)
 
