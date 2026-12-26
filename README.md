@@ -16,7 +16,7 @@ Everything here was developed and validated on a real device:
 | RAM | 8 GB, unified memory (no dedicated VRAM) |
 | OS | Android 15 |
 | Runtime | DroidDeck 0.7.1 (`com.antutu.benchmark.full`), ARM64EC Wine + FEX DLLs, Proton 11-12.8 |
-| Driver stack | DD-Turnip-A642L v1.9.0-a3 built from `Droid-Deck/Drivers` `800fbdb` (post-v1.9.0), Mesa `27.0.0-devel` (`83f308a58e`) |
+| Driver stack | DD-Turnip-A642L v1.9.0-a4 built from `Droid-Deck/Drivers` `800fbdb` (post-v1.9.0), Mesa `27.0.0-devel` (`83f308a58e`) |
 | FEX | `FEX-2610-116-g02e24ca` (`02e24ca5c01ed0c864466ed573db347336f70170`) |
 
 ## Results at a glance
@@ -59,8 +59,10 @@ Detailed documents:
 
 | File | Contents |
 |---|---|
-| `dist/DD-Turnip-A642L-v1.9.0-a3-bundle.zip` | **Android + Linux Turnip pair**, latest (recommended: a1 + 8-bit storage vectorization) |
-| `dist/DD-Turnip-A642L-v1.9.0-a3.zip` | Android-only (AdrenoTools) build, latest |
+| `dist/DD-Turnip-A642L-v1.9.0-a4-bundle.zip` | **Android + Linux Turnip pair**, latest (recommended: a1 + 8-bit storage vectorization, robust-safe) |
+| `dist/DD-Turnip-A642L-v1.9.0-a4.zip` | Android-only (AdrenoTools) build, latest |
+| `dist/DD-Turnip-A642L-v1.9.0-a3-bundle.zip` | superseded: a3 vectorization without the partial-range robust guard (do not use) |
+| `dist/DD-Turnip-A642L-v1.9.0-a3.zip` | superseded Android-only build |
 | `dist/DD-Turnip-A642L-v1.9.0-a1-bundle.zip` | previous Android + Linux pair (before 8-bit optimization) |
 | `dist/DD-Turnip-A642L-v1.9.0-a1.zip` | previous Android-only build |
 | `dist/DD-Turnip-A642L-v1.9.0-a2-bundle.zip` | Experimental (tested: no gain over a1 on 642L; do not use) |
@@ -115,9 +117,10 @@ On the Nothing Phone (1), 200 dispatches of 1 MiB copy-style compute (`8bit` byt
 | Build | 8-bit | 32-bit | Overhead |
 |---|---|---|---|
 | a1 (scalar) | 68.4 ms | 20.8 ms | ~3.3× |
-| **a3 (vectorized)** | **21.9 ms** | **21.1 ms** | **~1.04×** |
+| a3 (vectorized, ungarded) | 21.9 ms | 21.1 ms | ~1.04× |
+| **a4 (vectorized, robust-safe)** | **21.5–23.5 ms** | **17.8–20.3 ms** | **~1.05–1.2×** |
 
-Edge cases verified on device: aligned 4-byte (`b8`), unaligned shifts 1 and 2 bytes, 2-byte and 3-byte groups — all outputs correct (`bad=0`).
+The widened access is guarded by `get_ssbo_size`: if the descriptor range does not cover the whole 16/32-bit word, the shader falls back to per-byte loads/stores. Verified on device with buffers of range 1..8 bytes (loads/stores at offsets 0 and 4): a4 matches a1 byte-for-byte under `robustBufferAccess`, including partial words. Edge cases (aligned 4-byte, unaligned shifts 1 and 2, 2-byte and 3-byte groups) also pass (`bad=0`).
 
 ## On-device validation (v1.9.0-a1 vs previous 0.10.1-a2)
 
@@ -142,8 +145,8 @@ Takeaway: the new base brings the memory-budget/device-local changes and keeps c
 ### Turnip
 
 1. Open DroidDeck → **Components → GPU drivers → Import** and pick
-   `DD-Turnip-A642L-v1.9.0-a3-bundle.zip`.
-2. Select **DD-Turnip A642L v1.9.0-a3** in **both** slots (display driver and
+   `DD-Turnip-A642L-v1.9.0-a4-bundle.zip`.
+2. Select **DD-Turnip A642L v1.9.0-a4** in **both** slots (display driver and
    runtime driver). Mixing this build with the stock/older runtime reproduces
    the graphics corruption that was investigated early on.
 3. Start a new session and check `adb logcat` for:
