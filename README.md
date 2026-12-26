@@ -16,7 +16,7 @@ Everything here was developed and validated on a real device:
 | RAM | 8 GB, unified memory (no dedicated VRAM) |
 | OS | Android 15 |
 | Runtime | DroidDeck 0.7.1 (`com.antutu.benchmark.full`), ARM64EC Wine + FEX DLLs, Proton 11-12.8 |
-| Driver stack | DD-Turnip-A642L v1.9.0-a1 built from `Droid-Deck/Drivers` `800fbdb` (post-v1.9.0), Mesa `27.0.0-devel` (`83f308a58e`) |
+| Driver stack | DD-Turnip-A642L v1.9.0-a3 built from `Droid-Deck/Drivers` `800fbdb` (post-v1.9.0), Mesa `27.0.0-devel` (`83f308a58e`) |
 | FEX | `FEX-2610-116-g02e24ca` (`02e24ca5c01ed0c864466ed573db347336f70170`) |
 
 ## Results at a glance
@@ -59,8 +59,10 @@ Detailed documents:
 
 | File | Contents |
 |---|---|
-| `dist/DD-Turnip-A642L-v1.9.0-a1-bundle.zip` | **Android + Linux Turnip pair**, latest stable (recommended) |
-| `dist/DD-Turnip-A642L-v1.9.0-a1.zip` | Android-only (AdrenoTools) build, stable |
+| `dist/DD-Turnip-A642L-v1.9.0-a3-bundle.zip` | **Android + Linux Turnip pair**, latest (recommended: a1 + 8-bit storage vectorization) |
+| `dist/DD-Turnip-A642L-v1.9.0-a3.zip` | Android-only (AdrenoTools) build, latest |
+| `dist/DD-Turnip-A642L-v1.9.0-a1-bundle.zip` | previous Android + Linux pair (before 8-bit optimization) |
+| `dist/DD-Turnip-A642L-v1.9.0-a1.zip` | previous Android-only build |
 | `dist/DD-Turnip-A642L-v1.9.0-a2-bundle.zip` | Experimental (tested: no gain over a1 on 642L; do not use) |
 | `dist/DD-Turnip-A642L-v1.9.0-a2.zip` | Android-only experimental build |
 | `dist/DD-Turnip-A642L-v0.10.1-a2-bundle.zip` | previous Android + Linux pair |
@@ -104,6 +106,19 @@ Tested with a small Vulkan program (compute subgroup invariants + A2B10G10R10 te
 
 Conclusion: neither workaround is needed on the 642L; **stay on `a1`**.
 
+## 8-bit storage optimization (a3)
+
+`patches/turnip/a642l_8bit_vectorize.py` speeds up the emulated `VK_KHR_8bit_storage` path. Before, each byte SSBO load/store was a scalar `ldib`/`stib` through the dedicated R8_UINT descriptor. Now adjacent byte accesses with a 4-byte aligned base are vectorized in NIR and lowered to a single 16/32-bit access plus `unpack`/`pack` (3-byte groups use 16+8 so nothing is over-fetched). Unaligned bases keep the scalar path; correctness is unchanged.
+
+On the Nothing Phone (1), 200 dispatches of 1 MiB copy-style compute (`8bit` byte loads/stores vs equivalent 32-bit):
+
+| Build | 8-bit | 32-bit | Overhead |
+|---|---|---|---|
+| a1 (scalar) | 68.4 ms | 20.8 ms | ~3.3× |
+| **a3 (vectorized)** | **21.9 ms** | **21.1 ms** | **~1.04×** |
+
+Edge cases verified on device: aligned 4-byte (`b8`), unaligned shifts 1 and 2 bytes, 2-byte and 3-byte groups — all outputs correct (`bad=0`).
+
 ## On-device validation (v1.9.0-a1 vs previous 0.10.1-a2)
 
 Measured on the Nothing Phone (1) with a small Vulkan harness (compute/8-bit/memory probes, same binary against both drivers):
@@ -115,7 +130,7 @@ Measured on the Nothing Phone (1) with a small Vulkan harness (compute/8-bit/mem
 | `VK_EXT_memory_budget` heap budget | 2274 MiB | 1453 MiB | new base keeps more RAM for the system |
 | 8-bit storage exposed | yes (3 features) | yes (3 features) | same; `FD_DEV_FEATURES=storage_8bit=0` hides the two SSBO features |
 | 8-bit SSBO correctness (1 MiB) | OK | OK | same |
-| 8-bit vs 32-bit SSBO throughput (200×1 MiB) | 80.5 ms vs 21.8 ms | 76.6 ms vs 20.7 ms | emulation costs ~2.7×; no change between bases |
+| 8-bit vs 32-bit SSBO throughput (200×1 MiB) | 80.5 ms vs 21.8 ms | 76.6 ms vs 20.7 ms (a1); **21.9 vs 21.1 ms (a3)** | a3 vectorization removes the ~3× emulation overhead |
 | FMA compute throughput | 273.0 GFLOP/s | 271.9 GFLOP/s | within noise |
 | `KGSL PWR_MAX` | armed (logcat) | armed (logcat) | — |
 | FMA with PWR_MAX on vs off | — | 271.7 vs 271.3 GFLOP/s; burst 40.5 vs 40.6 ms | no measurable gain in synthetic compute |
@@ -127,8 +142,8 @@ Takeaway: the new base brings the memory-budget/device-local changes and keeps c
 ### Turnip
 
 1. Open DroidDeck → **Components → GPU drivers → Import** and pick
-   `DD-Turnip-A642L-v1.9.0-a1-bundle.zip`.
-2. Select **DD-Turnip A642L v1.9.0-a1** in **both** slots (display driver and
+   `DD-Turnip-A642L-v1.9.0-a3-bundle.zip`.
+2. Select **DD-Turnip A642L v1.9.0-a3** in **both** slots (display driver and
    runtime driver). Mixing this build with the stock/older runtime reproduces
    the graphics corruption that was investigated early on.
 3. Start a new session and check `adb logcat` for:
